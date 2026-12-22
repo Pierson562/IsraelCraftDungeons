@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f2ecd9">
+    <meta name="description" content="Explore four hand-built dungeons in IsraelCraftDungeons, an original voxel-inspired adventure.">
+    <title>IsraelCraftDungeons — The Fourfold Deep</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="wrap topbar-inner">
+        <span><i class="status-dot"></i> DUNGEON NETWORK // EXPEDITION OPEN</span>
+        <span>FOUR REGIONS &nbsp;•&nbsp; TWELVE CHAMBERS &nbsp;•&nbsp; ONE OLD KINGDOM</span>
+      </div>
+    </div>
+    <header class="site-header">
+      <div class="wrap nav-row">
+        <a class="brand" href="#home" aria-label="IsraelCraftDungeons home">
+          <span class="brand-mark" aria-hidden="true">IC</span>
+          <span><strong>ISRAELCRAFTDUNGEONS</strong><small>THE FOURFOLD DEEP // FIELD ARCHIVE</small></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#expedition">Expedition</a>
+          <a href="#atlas">Atlas</a>
+          <a href="#relics">Relics</a>
+          <a class="nav-cta" href="#play">Enter the deep ↘</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="home">
+      <section class="hero wrap" id="expedition">
+        <div class="hero-copy">
+          <p class="eyebrow">A new legend, carved one room at a time</p>
+          <h1>THE OLD<br><span>WORLD</span> IS<br>WAKING.</h1>
+          <p class="hero-lede">Four forgotten regions. Twelve rooms with a story to tell. Find the relics, master strange powers, and learn what waits beneath the kingdom.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#play">BEGIN YOUR EXPEDITION</a>
+            <a class="button" href="#atlas">READ THE ATLAS</a>
+          </div>
+          <div class="hero-facts">
+            <span>✦ 4 hand-built regions</span>
+            <span>✦ 4 guardian encounters</span>
+            <span>✦ Progress saved locally</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-label="Pixel-art adventurer entering an ancient dungeon">
+          <div class="art-sun"></div>
+          <div class="art-moon">✦</div>
+          <div class="art-mountain mountain-back"></div>
+          <div class="art-mountain mountain-front"></div>
+          <div class="art-gate"><span></span><i></i></div>
+          <div class="art-floor"></div>
+          <div class="art-caption"><span>FIELD NOTE 001</span><strong>THE GATE HAS NO LOCK.</strong></div>
+          <span class="art-coordinate">X: 08 / Y: 13 / DEPTH: UNKNOWN</span>
+        </div>
+      </section>
+
+      <div class="ticker" aria-label="Expedition bulletin">
+        <div class="ticker-track">✦ FIELD REPORT: FOOTSTEPS HEARD BELOW THE MOSSWOOD ✦ ARCHIVE WATER LEVELS RISING ✦ THE EMBER VAULT IS NOT EMPTY ✦ FOUR SEALS, ONE CROWN ✦ FIELD REPORT: FOOTSTEPS HEARD BELOW THE MOSSWOOD ✦ ARCHIVE WATER LEVELS RISING ✦ THE EMBER VAULT IS NOT EMPTY ✦ FOUR SEALS, ONE CROWN ✦&nbsp;</div>
+      </div>
+
+      <section class="play-section" id="play">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Live expedition // save slot 01</p>
+              <h2>Go below.</h2>
+            </div>
+            <p>Every sealed door has a way through. Read the room, watch your step, and keep your blade close.</p>
+          </div>
+          <div class="game-shell">
+            <div class="game-topline">
+              <div class="game-room-title">
+                <span class="live-mark"></span>
+                <span><small id="region-label">MOSSWOOD BASTION</small><strong id="room-label">THE ROOT GATE</strong></span>
+              </div>
+              <div class="game-actions-top">
+                <span id="save-label">AUTOSAVE ON</span>
+                <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ</button>
+                <button class="icon-button" id="reset-button" type="button" aria-label="Restart campaign" title="Restart campaign">↺</button>
+              </div>
+            </div>
+            <div class="game-main">
+              <div class="canvas-wrap">
+                <canvas id="game-canvas" width="768" height="512" aria-label="Dungeon game. Use arrow keys or WASD to move."></canvas>
+                <div class="canvas-overlay" id="canvas-overlay" hidden>
+                  <span class="eyebrow" id="overlay-eyebrow">EXPEDITION PAUSED</span>
+                  <h3 id="overlay-title">The deep can wait.</h3>
+                  <p id="overlay-copy">Press P or continue your expedition when you are ready.</p>
+                  <button class="button button-primary" id="overlay-button" type="button">CONTINUE</button>
+                </div>
+                <div class="canvas-hint" id="canvas-hint">WASD / ARROWS MOVE <span>•</span> SPACE SWORD <span>•</span> E INTERACT</div>
+              </div>
+              <aside class="hud" aria-label="Expedition status">
+                <div class="hud-section adventurer-card">
+                  <div class="section-kicker">EXPEDITIONER</div>
+                  <div class="adventurer-row"><span class="portrait" aria-hidden="true">✦</span><div><strong>THE WAYFINDER</strong><small id="depth-label">DEPTH 01 / 12</small></div></div>
+                  <div class="health-label"><span>VITALS</span><span id="health-text">5 / 5</span></div>
+                  <div class="hearts" id="hearts" aria-label="5 of 5 health"></div>
+                  <div class="hud-meters"><span>FLASKS</span><strong id="potion-count">2</strong><span>RELIC SHARDS</span><strong id="shard-count">0</strong></div>
+                </div>
+                <div class="hud-section">
+                  <div class="section-kicker">FIELD OBJECTIVE</div>
+                  <p id="objective-text" class="objective-text">Find the old gate. The ruin's sentries are still awake.</p>
+                  <div class="objective-progress"><span id="objective-progress"></span></div>
+                  <small id="objective-status">CLEAR THE CHAMBER</small>
+                </div>
+                <div class="hud-section">
+                  <div class="section-kicker">KNOWN POWERS</div>
+                  <div class="power-list" id="power-list"></div>
+                </div>
+                <div class="field-message" id="message-log" role="status" aria-live="polite">A cold wind slips out between the stones.</div>
+              </aside>
+            </div>
+            <div class="game-footer">
+              <div class="room-meta"><span id="room-count">CHAMBER 01 / 12</span><span id="room-gate">GATE SEALED</span></div>
+              <div class="legend"><span><i class="legend-swatch swatch-floor"></i>STONE</span><span><i class="legend-swatch swatch-water"></i>WATER</span><span><i class="legend-swatch swatch-hazard"></i>HAZARD</span><span><i class="legend-swatch swatch-exit"></i>EXIT</span></div>
+            </div>
+            <div class="touch-controls" aria-label="Touch controls">
+              <div class="dpad">
+                <button type="button" data-key="ArrowUp" aria-label="Move up">↑</button>
+                <button type="button" data-key="ArrowLeft" aria-label="Move left">←</button>
+                <button type="button" data-key="ArrowDown" aria-label="Move down">↓</button>
+                <button type="button" data-key="ArrowRight" aria-label="Move right">→</button>
+              </div>
+              <div class="touch-actions">
+                <button type="button" data-key=" " aria-label="Sword attack">SWORD</button>
+                <button type="button" data-key="Shift" aria-label="Dash">DASH</button>
+                <button type="button" data-key="e" aria-label="Interact">USE</button>
+                <button type="button" data-key="q" aria-label="Aether Pulse">PULSE</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="atlas-section" id="atlas">
+        <div class="wrap">
+          <div class="section-head">
+            <div><p class="eyebrow">Surveyor's archive // four regions charted</p><h2>The atlas.</h2></div>
+            <p>Each region holds three chambers: a trial, a mechanism, and a guardian. The way forward is never just a door.</p>
+          </div>
+          <div class="region-grid" id="region-grid">
+            <article class="region-card region-moss"><div class="region-index">01 / ROOT</div><div class="region-illustration" aria-hidden="true"><span>♣</span></div><h3>Mosswood Bastion</h3><p>Roots have split the old watchtower. Its wardens mistake every footstep for an invasion.</p><div class="region-tags"><span>OVERGROWN</span><span>STONE</span></div><small>THE BRIAR WARDEN</small></article>
+            <article class="region-card region-tide"><div class="region-index">02 / TIDE</div><div class="region-illustration" aria-hidden="true"><span>≈</span></div><h3>Sunken Archive</h3><p>A drowned library keeps its books, its mirrors, and the secret of a vanished coastline.</p><div class="region-tags"><span>FLOODED</span><span>GLASS</span></div><small>THE DROWNED CURATOR</small></article>
+            <article class="region-card region-ember"><div class="region-index">03 / ASH</div><div class="region-illustration" aria-hidden="true"><span>✹</span></div><h3>Ember Vault</h3><p>A foundry buried in volcanic glass still works. Something inside is feeding its furnace.</p><div class="region-tags"><span>VOLCANIC</span><span>FORGE</span></div><small>THE CINDER COLOSSUS</small></article>
+            <article class="region-card region-crown"><div class="region-index">04 / CROWN</div><div class="region-illustration" aria-hidden="true"><span>♛</span></div><h3>Crown Keep</h3><p>The capital sealed itself away. Its final oath has outlived every person who swore it.</p><div class="region-tags"><span>ROYAL</span><span>ANCIENT</span></div><small>THE HOLLOW SOVEREIGN</small></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="relic-section" id="relics">
+        <div class="wrap relic-layout">
+          <div><p class="eyebrow">Equipment & field techniques</p><h2>Learn the<br>language of ruins.</h2><p class="relic-intro">The relics you find are not keys. They are old tools, built to speak to a world that no longer exists.</p></div>
+          <div class="relic-list">
+            <article><span class="relic-icon">⚔</span><div><h3>Wayfinder's Edge</h3><p>A reliable short blade. A clean strike interrupts an enemy before it can close in.</p></div><kbd>SPACE</kbd></article>
+            <article><span class="relic-icon">»</span><div><h3>Harestep Sigil</h3><p>Slip through danger in a quick burst. Dash past foes, but not through solid stone.</p></div><kbd>SHIFT</kbd></article>
+            <article><span class="relic-icon">◉</span><div><h3>Aether Pulse</h3><p>Unlock in Mosswood. A ring of force staggers nearby enemies and wakes old switches.</p></div><kbd>Q</kbd></article>
+            <article><span class="relic-icon">✿</span><div><h3>Thorn Ward</h3><p>Unlock in the Archive. A brief ward turns an incoming hit into a healing spark.</p></div><kbd>R</kbd></article>
+            <article><span class="relic-icon">☼</span><div><h3>Starfall</h3><p>Unlock in the Ember Vault. Mark the ground, then strike every foe in the chamber.</p></div><kbd>T</kbd></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing-section">
+        <div class="wrap closing-card">
+          <div><p class="eyebrow">The field archive is yours now</p><h2>Make your own<br>way through.</h2></div>
+          <a class="button button-primary" href="#play">RETURN TO THE DUNGEON ↑</a>
+          <span class="closing-stamp">NO MAP<br>IS COMPLETE</span>
+        </div>
+      </section>
+    </main>
+    <footer><div class="wrap footer-row"><span>ISRAELCRAFTDUNGEONS // AN ORIGINAL PIXEL ADVENTURE</span><span>BUILT FOR THE CURIOUS & THE STUBBORN</span></div></footer>
+    <script src="game.js" defer></script>
+  </body>
+</html>

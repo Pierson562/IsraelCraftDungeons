@@ -1,2 +1,31 @@
 # IsraelCraftDungeons
-An original voxel-inspired top-down dungeon crawler adventure.
+
+An original, browser-playable voxel-inspired dungeon crawler. Explore four hand-built regions, solve room puzzles, uncover relics, learn new powers, and face the guardians beneath the old kingdom.
+
+## Play
+
+Open `index.html` in a modern browser, or serve the repository root with any static web server. No build step, framework, or external assets are required.
+
+## Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Move | WASD or arrow keys | Direction pad |
+| Sword | Space | Sword |
+| Dash | Shift | Dash |
+| Aether Pulse | Q | Pulse |
+| Thorn Ward | R | Ward |
+| Starfall | T | Starfall |
+| Interact | E | Interact |
+| Use a flask | F | Flask |
+| Pause | P | Pause |
+
+Powers become available as you defeat dungeon guardians. Progress is saved in this browser.
+
+## Campaign
+
+The campaign spans the Mosswood Bastion, Sunken Archive, Ember Vault, and Crown Keep. Each region has an entry chamber, a puzzle room, and a guardian arena, with unique terrain, foes, secrets, and a story thread.
+
+## Development
+
+The game uses plain HTML, CSS, and Canvas 2D JavaScript. Run `node --check game.js` to check the game script.
