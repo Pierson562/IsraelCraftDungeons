@@ -10,7 +10,9 @@ Open `index.html` in a modern browser, or serve the repository root with any sta
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Move | WASD or arrow keys | Direction pad |
+| Walk forward / backward | W / S (or Up / Down) | Up / Down |
+| Strafe left / right | A / D (or Left / Right) | Left / Right |
+| Look around | Mouse; click the game view to capture it, or drag | Swipe on the game view |
 | Sword | Space | Sword |
 | Dash | Shift | Dash |
 | Aether Pulse | Q | Pulse |
@@ -21,7 +23,7 @@ Open `index.html` in a modern browser, or serve the repository root with any sta
 | Pause | P | Pause |
 
 Powers become available as you defeat dungeon guardians. Progress is saved in this browser.
-The dungeon is rendered in a third-person 3D voxel view, with a live 2D minimap pinned to the top-right corner of the gameplay screen.
+The dungeon is rendered in a third-person 3D voxel view, with a live 2D minimap pinned to the top-right corner of the gameplay screen. Movement is continuous rather than tile-stepped.
 
 ## Campaign
 

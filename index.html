@@ -86,7 +86,7 @@
             </div>
             <div class="game-main">
               <div class="canvas-wrap">
-                <canvas id="game-canvas" width="768" height="512" aria-label="Third-person 3D dungeon game. Use arrow keys or WASD to move."></canvas>
+                <canvas id="game-canvas" width="768" height="512" aria-label="Third-person 3D dungeon. Click to capture the mouse and look around; W and S walk forward and backward; A and D strafe."></canvas>
                 <canvas id="minimap-canvas" width="200" height="148" aria-label="2D minimap showing the room, nearby objects, enemies, and your position"></canvas>
                 <div class="canvas-overlay" id="canvas-overlay" hidden>
                   <span class="eyebrow" id="overlay-eyebrow">EXPEDITION PAUSED</span>
@@ -94,7 +94,7 @@
                   <p id="overlay-copy">Press P or continue your expedition when you are ready.</p>
                   <button class="button button-primary" id="overlay-button" type="button">CONTINUE</button>
                 </div>
-                <div class="canvas-hint" id="canvas-hint">WASD / ARROWS MOVE <span>•</span> SPACE SWORD <span>•</span> E INTERACT <span>•</span> MAP: TOP RIGHT</div>
+                <div class="canvas-hint" id="canvas-hint">W/S WALK <span>•</span> A/D STRAFE <span>•</span> MOUSE LOOK <span>•</span> SPACE SWORD <span>•</span> E INTERACT</div>
               </div>
               <aside class="hud" aria-label="Expedition status">
                 <div class="hud-section adventurer-card">
@@ -176,6 +176,6 @@
       </section>
     </main>
     <footer><div class="wrap footer-row"><span>ISRAELCRAFTDUNGEONS // AN ORIGINAL PIXEL ADVENTURE</span><span>BUILT FOR THE CURIOUS & THE STUBBORN</span></div></footer>
-    <script src="game.js?v=voxel-3d-1" defer></script>
+    <script src="game.js?v=continuous-movement-1" defer></script>
   </body>
 </html>

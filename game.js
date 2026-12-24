@@ -2,10 +2,6 @@
   "use strict";
 
   const SAVE_KEY = "israelcraft-dungeons-save-v1";
-  const TILE = 32;
-  const MAP_X = 96;
-  const MAP_Y = 64;
-  const EXIT = { x: 14, y: 10 };
   const START = { x: 2, y: 2 };
   const canvas = document.querySelector("#game-canvas");
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
@@ -191,7 +187,7 @@
   let roomIndex = progress.room;
   let currentRoom;
   let enemies = [];
-  let hero = { x: START.x, y: START.y, facing: "up", hp: progress.hp };
+  let hero = { x: START.x, y: START.y, yaw: 0, hp: progress.hp };
   let paused = false;
   let finished = false;
   let switchActive = false;
@@ -199,8 +195,7 @@
   let wardReadyAt = 0;
   let pulseReadyAt = 0;
   let starfallReadyAt = 0;
-  let nextMoveAt = 0;
-  let nextEnemyTurnAt = 0;
+  let nextGateNoticeAt = 0;
   let nextHazardAt = 0;
   let flashUntil = 0;
   let shakeUntil = 0;
@@ -208,6 +203,13 @@
   let storageWarningShown = false;
   let messageText = "";
   let gameStarted = false;
+  let lastFrameAt = 0;
+  let lookPointerId = null;
+  let lastLookX = 0;
+  let lastCanvasPointerType = "mouse";
+
+  const MOVE_SPEED = 3.4;
+  const LOOK_SENSITIVITY = 0.0025;
 
   const palette = () => areas[areaIndex].palette;
   const area = () => areas[areaIndex];
@@ -240,7 +242,17 @@
 
   function createEnemy(spec) {
     const base = enemyCatalog[spec.type];
-    return { ...base, ...spec, hp: spec.hp || base.hp, maxHp: spec.hp || base.hp, boss: false, stunnedUntil: 0, attackReadyAt: 0 };
+    return {
+      ...base,
+      ...spec,
+      x: spec.x,
+      y: spec.y,
+      hp: spec.hp || base.hp,
+      maxHp: spec.hp || base.hp,
+      boss: false,
+      stunnedUntil: 0,
+      attackReadyAt: 0,
+    };
   }
 
   function loadRoom() {
@@ -262,10 +274,8 @@
     }
     hero.x = START.x;
     hero.y = START.y;
-    hero.facing = "up";
+    hero.yaw = 0;
     cameraState = null;
-    nextMoveAt = 0;
-    nextEnemyTurnAt = now() + 550;
     updateHud();
     saveProgress();
   }
@@ -341,7 +351,7 @@
     gateLabel.textContent = gate ? (roomIndex === 2 && areaIndex === 3 ? "THE KEEP IS SILENT" : "EXIT OPEN") : "GATE SEALED";
     gateLabel.style.color = gate ? "#9cc779" : "";
     document.querySelector("#canvas-hint").innerHTML =
-      `WASD / ARROWS MOVE <span>•</span> SPACE SWORD <span>•</span> E ${room().goal === "switch" ? "ACTIVATE" : "INTERACT"}`;
+      `W/S WALK <span>•</span> A/D STRAFE <span>•</span> MOUSE LOOK <span>•</span> SPACE SWORD <span>•</span> E ${room().goal === "switch" ? "ACTIVATE" : "INTERACT"}`;
     document.querySelector("#pause-button").setAttribute("aria-label", paused ? "Resume game" : "Pause game");
   }
 
@@ -351,13 +361,19 @@
 
   function tileAt(x, y) {
     const rows = mapRows();
-    if (y < 0 || y >= rows.length || x < 0 || x >= rows[0].length) return "#";
-    return rows[y][x];
+    const tileX = Math.floor(x + 0.5);
+    const tileY = Math.floor(y + 0.5);
+    if (tileY < 0 || tileY >= rows.length || tileX < 0 || tileX >= rows[0].length) return "#";
+    return rows[tileY][tileX];
   }
 
   function isBlocked(x, y) {
-    const tile = tileAt(x, y);
-    return tile === "#" || tile === "~";
+    const radius = 0.22;
+    for (const [offsetX, offsetY] of [[-radius, -radius], [radius, -radius], [-radius, radius], [radius, radius]]) {
+      const tile = tileAt(x + offsetX, y + offsetY);
+      if (tile === "#" || tile === "~") return true;
+    }
+    return false;
   }
 
   function damageHero(amount, source) {
@@ -377,10 +393,12 @@
       hero.hp = Math.max(1, Math.ceil(progress.maxHp / 2));
       hero.x = START.x;
       hero.y = START.y;
-      hero.facing = "up";
+      hero.yaw = 0;
+      cameraState = null;
       enemies = (room().enemies || []).map(createEnemy);
       if (room().boss) enemies.push({
-        ...room().boss, hp: room().boss.hp, maxHp: room().boss.hp, color: palette().glow,
+        ...room().boss,
+        hp: room().boss.hp, maxHp: room().boss.hp, color: palette().glow,
         accent: palette().wall, damage: 1, boss: true, stunnedUntil: 0, attackReadyAt: 0,
       });
       switchActive = false;
@@ -390,42 +408,62 @@
     saveProgress();
   }
 
-  function isEnemyAt(x, y) {
-    return enemies.some((enemy) => enemy.x === x && enemy.y === y);
+  function isEnemyAt(x, y, ignoredEnemy = null) {
+    return enemies.some((enemy) => enemy !== ignoredEnemy && Math.hypot(enemy.x - x, enemy.y - y) < (enemy.boss ? 0.62 : 0.42));
   }
 
   function moveHero(dx, dy) {
-    if (paused || finished || now() < nextMoveAt) return;
-    nextMoveAt = now() + 135;
-    if (dx > 0) hero.facing = "right";
-    else if (dx < 0) hero.facing = "left";
-    else if (dy > 0) hero.facing = "down";
-    else if (dy < 0) hero.facing = "up";
-    const x = hero.x + dx;
-    const y = hero.y + dy;
-    const tile = tileAt(x, y);
-    if (tile === "E") {
-      if (currentGateOpen()) advanceRoom();
-      else announce("The way is sealed. Read the chamber and finish what it asks.");
-      return;
-    }
-    if (isBlocked(x, y) || isEnemyAt(x, y)) return;
-    hero.x = x;
-    hero.y = y;
-    if (tile === "!") {
-      if (now() > nextHazardAt) {
-        nextHazardAt = now() + 800;
-        damageHero(1, "The heated stone");
+    if (paused || finished) return;
+    const distance = Math.hypot(dx, dy);
+    const steps = Math.max(1, Math.ceil(distance / 0.1));
+    const stepX = dx / steps;
+    const stepY = dy / steps;
+    let moved = false;
+    for (let index = 0; index < steps; index += 1) {
+      const nextX = hero.x + stepX;
+      const nextY = hero.y + stepY;
+      const door = room().goal && tileAt(nextX, nextY) === "E";
+      if (door && currentGateOpen()) {
+        advanceRoom();
+        return;
       }
+      if (isBlocked(nextX, nextY) || isEnemyAt(nextX, nextY)) {
+        if (stepX && !isBlocked(nextX, hero.y) && !isEnemyAt(nextX, hero.y)) hero.x = nextX;
+        if (stepY && !isBlocked(hero.x, nextY) && !isEnemyAt(hero.x, nextY)) hero.y = nextY;
+        break;
+      }
+      if (door) {
+        if (now() >= nextGateNoticeAt) {
+          nextGateNoticeAt = now() + 1600;
+          announce("The way is sealed. Read the chamber and finish what it asks.");
+        }
+        break;
+      }
+      hero.x = nextX;
+      hero.y = nextY;
+      moved = true;
     }
-    if (now() < wardUntil) wardUntil = Math.min(wardUntil, now() + 120);
+    if (moved && tileAt(hero.x, hero.y) === "!" && now() > nextHazardAt) {
+      nextHazardAt = now() + 800;
+      damageHero(1, "The heated stone");
+    }
   }
 
   function facingStep() {
-    if (hero.facing === "up") return { x: 0, y: -1 };
-    if (hero.facing === "down") return { x: 0, y: 1 };
-    if (hero.facing === "left") return { x: -1, y: 0 };
-    return { x: 1, y: 0 };
+    return { x: Math.sin(hero.yaw), y: -Math.cos(hero.yaw) };
+  }
+
+  function movementDirection(forwardInput, strafeInput) {
+    const forward = facingStep();
+    const right = { x: Math.cos(hero.yaw), y: Math.sin(hero.yaw) };
+    const x = forward.x * forwardInput + right.x * strafeInput;
+    const y = forward.y * forwardInput + right.y * strafeInput;
+    const length = Math.hypot(x, y);
+    return length ? { x: x / length, y: y / length } : { x: 0, y: 0 };
+  }
+
+  function turnCamera(deltaX) {
+    hero.yaw = Math.atan2(Math.sin(hero.yaw + deltaX * LOOK_SENSITIVITY), Math.cos(hero.yaw + deltaX * LOOK_SENSITIVITY));
   }
 
   function strikeEnemy(enemy, damage, powerName) {
@@ -462,7 +500,13 @@
   function swordAttack() {
     if (paused || finished) return;
     const step = facingStep();
-    const target = enemies.find((enemy) => enemy.x === hero.x + step.x && enemy.y === hero.y + step.y);
+    const target = enemies.find((enemy) => {
+      const dx = enemy.x - hero.x;
+      const dy = enemy.y - hero.y;
+      const distance = Math.hypot(dx, dy);
+      return distance < (enemy.boss ? 1.75 : 1.35) &&
+        (dx * step.x + dy * step.y) / Math.max(distance, 0.001) > 0.25;
+    });
     if (target) strikeEnemy(target, 1, "Wayfinder's Edge");
     else announce("Your blade cuts through empty air.");
   }
@@ -470,18 +514,11 @@
   function dash() {
     if (paused || finished || !progress.powers.includes("dash")) return;
     const step = facingStep();
-    let moved = 0;
-    for (let i = 0; i < 3; i += 1) {
-      const x = hero.x + step.x;
-      const y = hero.y + step.y;
-      if (isBlocked(x, y) || isEnemyAt(x, y) || tileAt(x, y) === "E") break;
-      hero.x = x;
-      hero.y = y;
-      moved += 1;
-    }
-    if (moved) {
+    const startX = hero.x;
+    const startY = hero.y;
+    moveHero(step.x * 2.5, step.y * 2.5);
+    if (Math.hypot(hero.x - startX, hero.y - startY) > 0.05) {
       flashUntil = now() + 150;
-      nextMoveAt = now() + 220;
       announce("Harestep! You slip through the danger.");
     } else announce("There is no room to dash.");
   }
@@ -495,12 +532,12 @@
     pulseReadyAt = now() + 6500;
     let hit = 0;
     for (const enemy of [...enemies]) {
-      if (Math.abs(enemy.x - hero.x) + Math.abs(enemy.y - hero.y) <= 4) {
+      if (Math.hypot(enemy.x - hero.x, enemy.y - hero.y) <= 4) {
         strikeEnemy(enemy, 2, "Aether Pulse");
         hit += 1;
       }
     }
-    if (room().switch && Math.abs(room().switch.x - hero.x) + Math.abs(room().switch.y - hero.y) <= 4) {
+    if (room().switch && Math.hypot(room().switch.x - hero.x, room().switch.y - hero.y) <= 4) {
       switchActive = true;
       announce("Aether Pulse wakes the listening stone. The sealed way answers.");
       updateHud();
@@ -534,7 +571,7 @@
     if (paused || finished) return;
     const chest = room().chest;
     if (chest && !progress.openedChests.includes(roomId()) &&
-        Math.abs(chest.x - hero.x) + Math.abs(chest.y - hero.y) <= 1) {
+        Math.hypot(chest.x - hero.x, chest.y - hero.y) <= 1) {
       progress.openedChests.push(roomId());
       if (chest.reward === "potion") {
         progress.potions += 1;
@@ -548,7 +585,7 @@
       return;
     }
     if (room().switch && !switchActive &&
-        Math.abs(room().switch.x - hero.x) + Math.abs(room().switch.y - hero.y) <= 1) {
+        Math.hypot(room().switch.x - hero.x, room().switch.y - hero.y) <= 1) {
       switchActive = true;
       announce("The mechanism clicks. Somewhere, a lock remembers how to open.");
       updateHud();
@@ -595,6 +632,8 @@
   function togglePause(force) {
     if (finished) return;
     paused = typeof force === "boolean" ? force : !paused;
+    heldKeys.clear();
+    if (paused && document.pointerLockElement === canvas) document.exitPointerLock();
     const overlay = document.querySelector("#canvas-overlay");
     if (paused) showOverlay("EXPEDITION PAUSED", "The deep can wait.", "Catch your breath. Your progress is saved automatically.", "CONTINUE");
     else overlay.hidden = true;
@@ -612,7 +651,7 @@
   function resetCampaign() {
     if (!window.confirm("Restart the campaign? This clears your locally saved expedition.")) return;
     progress = initialProgress();
-    hero = { x: START.x, y: START.y, facing: "up", hp: progress.hp };
+    hero = { x: START.x, y: START.y, yaw: 0, hp: progress.hp };
     areaIndex = 0;
     roomIndex = 0;
     paused = false;
@@ -912,7 +951,7 @@
   }
 
   function worldPoint(gridX, gridY) {
-    return { x: gridX - 8.5, z: gridY - 5.5 };
+    return { x: gridX - 9, z: gridY - 6 };
   }
 
   function addGridCube(vertices, gridX, gridY, centerY, width, height, depth, color) {
@@ -1037,7 +1076,7 @@
       addBox(vertices, point.x, 1.27 * scale + bob, point.z, 0.53, 0.16, 0.5, "#324b36");
       addBox(vertices, point.x, 1.39 * scale + bob, point.z, 0.32, 0.1, 0.4, "#263e30");
       const facing = facingStep();
-      addBox(vertices, point.x + facing.x * 0.17, 1.04 + bob, point.z + facing.y * 0.17, facing.x ? 0.035 : 0.1, 0.06, facing.y ? 0.035 : 0.1, "#211f1a");
+      addBox(vertices, point.x + facing.x * 0.17, 1.04 + bob, point.z + facing.y * 0.17, Math.abs(facing.x) > 0.5 ? 0.035 : 0.1, 0.06, Math.abs(facing.y) > 0.5 ? 0.035 : 0.1, "#211f1a");
       addBox(vertices, point.x - 0.15, 0.12 + bob, point.z, 0.17, 0.22, 0.22, "#b9d1da");
       addBox(vertices, point.x + 0.15, 0.12 + bob, point.z, 0.17, 0.22, 0.22, "#b9d1da");
       const sword = facingStep();
@@ -1061,11 +1100,11 @@
     const player = worldPoint(hero.x, hero.y);
     const direction = facingStep();
     const desiredEye = [
-      player.x - direction.x * 7,
-      6.8,
-      player.z - direction.y * 7,
+      player.x - direction.x * 5.2,
+      4.9,
+      player.z - direction.y * 5.2,
     ];
-    const desiredTarget = [player.x + direction.x * 1.1, 0.62, player.z + direction.y * 1.1];
+    const desiredTarget = [player.x + direction.x * 0.8, 0.72, player.z + direction.y * 0.8];
     if (!cameraState) cameraState = { eye: desiredEye, target: desiredTarget };
     else {
       for (let i = 0; i < 3; i += 1) {
@@ -1173,49 +1212,48 @@
   new ResizeObserver(resizeGameCanvas).observe(canvas);
   resizeGameCanvas();
 
-  function enemyTurn() {
+  function enemyTurn(deltaTime) {
     const time = now();
     for (const enemy of enemies) {
       if (time < enemy.stunnedUntil) continue;
-      const distance = Math.abs(enemy.x - hero.x) + Math.abs(enemy.y - hero.y);
-      if (distance <= (enemy.boss ? 2 : 1)) {
+      const deltaX = hero.x - enemy.x;
+      const deltaY = hero.y - enemy.y;
+      const distance = Math.hypot(deltaX, deltaY);
+      if (distance <= (enemy.boss ? 1.25 : 0.82)) {
         if (time > enemy.attackReadyAt) {
           enemy.attackReadyAt = time + (enemy.boss ? 1200 : 1550);
           damageHero(enemy.damage, enemy.name);
         }
         continue;
       }
-      if (distance > (enemy.boss ? 9 : 7)) continue;
-      const choices = [
-        { x: Math.sign(hero.x - enemy.x), y: 0 },
-        { x: 0, y: Math.sign(hero.y - enemy.y) },
-      ].filter((step) => step.x || step.y);
-      if (Math.random() < 0.24) choices.reverse();
-      for (const step of choices) {
-        const x = enemy.x + step.x;
-        const y = enemy.y + step.y;
-        if (!isBlocked(x, y) && !isEnemyAt(x, y) && !(x === hero.x && y === hero.y) && tileAt(x, y) !== "E") {
-          enemy.x = x;
-          enemy.y = y;
-          break;
-        }
+      if (distance > 9) continue;
+      const stride = (enemy.boss ? 1.05 : 0.78) * deltaTime / Math.max(distance, 0.001);
+      const nextX = enemy.x + deltaX * stride;
+      const nextY = enemy.y + deltaY * stride;
+      if (!isBlocked(nextX, nextY) && !isEnemyAt(nextX, nextY, enemy) && tileAt(nextX, nextY) !== "E") {
+        enemy.x = nextX;
+        enemy.y = nextY;
+      } else if (!isBlocked(nextX, enemy.y) && !isEnemyAt(nextX, enemy.y, enemy)) {
+        enemy.x = nextX;
+      } else if (!isBlocked(enemy.x, nextY) && !isEnemyAt(enemy.x, nextY, enemy)) {
+        enemy.y = nextY;
       }
     }
-    updateHud();
   }
 
   function frame(time) {
+    const deltaTime = lastFrameAt ? Math.min((time - lastFrameAt) / 1000, 0.05) : 0;
+    lastFrameAt = time;
     if (!paused && !finished) {
-      const vertical = heldKeys.has("ArrowUp") || heldKeys.has("w") ? -1 : heldKeys.has("ArrowDown") || heldKeys.has("s") ? 1 : 0;
-      const horizontal = heldKeys.has("ArrowLeft") || heldKeys.has("a") ? -1 : heldKeys.has("ArrowRight") || heldKeys.has("d") ? 1 : 0;
-      if (vertical || horizontal) {
-        if (horizontal) moveHero(horizontal, 0);
-        else moveHero(0, vertical);
+      const forwardInput = Number(heldKeys.has("w") || heldKeys.has("ArrowUp")) -
+        Number(heldKeys.has("s") || heldKeys.has("ArrowDown"));
+      const strafeInput = Number(heldKeys.has("d") || heldKeys.has("ArrowRight")) -
+        Number(heldKeys.has("a") || heldKeys.has("ArrowLeft"));
+      if (forwardInput || strafeInput) {
+        const direction = movementDirection(forwardInput, strafeInput);
+        moveHero(direction.x * MOVE_SPEED * deltaTime, direction.y * MOVE_SPEED * deltaTime);
       }
-      if (time >= nextEnemyTurnAt) {
-        nextEnemyTurnAt = time + 650;
-        enemyTurn();
-      }
+      enemyTurn(deltaTime);
       if (messageText && time > messageUntil) {
         messageText = "";
         document.querySelector("#message-log").textContent = room().note;
@@ -1239,6 +1277,43 @@
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     heldKeys.delete(key);
   });
+  canvas.addEventListener("click", (event) => {
+    if (event.pointerType === "touch" || lastCanvasPointerType === "touch") return;
+    if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    try {
+      const lock = canvas.requestPointerLock();
+      if (lock && typeof lock.catch === "function") {
+        lock.catch(() => announce("Mouse capture was blocked. Drag across the view to look around."));
+      }
+    } catch (error) {
+      announce("Mouse capture was blocked. Drag across the view to look around.");
+    }
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    lastCanvasPointerType = event.pointerType;
+    if ((event.pointerType !== "mouse" && event.pointerType !== "touch") || event.button !== 0) return;
+    lookPointerId = event.pointerId;
+    lastLookX = event.clientX;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (lookPointerId !== event.pointerId || document.pointerLockElement === canvas) return;
+    const deltaX = event.clientX - lastLookX;
+    lastLookX = event.clientX;
+    if (!paused && !finished) turnCamera(deltaX);
+  });
+  const stopDragLook = (event) => {
+    if (lookPointerId === event.pointerId) lookPointerId = null;
+  };
+  canvas.addEventListener("pointerup", stopDragLook);
+  canvas.addEventListener("pointercancel", stopDragLook);
+  document.addEventListener("mousemove", (event) => {
+    if (document.pointerLockElement === canvas && !paused && !finished) turnCamera(event.movementX);
+  });
+  document.addEventListener("pointerlockchange", () => {
+    document.querySelector("#canvas-hint").dataset.mouseCaptured =
+      document.pointerLockElement === canvas ? "true" : "false";
+  });
   window.addEventListener("blur", () => heldKeys.clear());
   document.querySelector("#pause-button").addEventListener("click", () => togglePause());
   document.querySelector("#overlay-button").addEventListener("click", () => {
@@ -1258,13 +1333,10 @@
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         heldKeys.add(key);
-        const step = {
-            ArrowUp: { x: 0, y: -1 },
-            ArrowDown: { x: 0, y: 1 },
-          ArrowLeft: { x: -1, y: 0 },
-          ArrowRight: { x: 1, y: 0 },
-        }[key];
-        moveHero(step.x, step.y);
+        const movement = key === "ArrowUp" ? movementDirection(1, 0) :
+          key === "ArrowDown" ? movementDirection(-1, 0) :
+            key === "ArrowRight" ? movementDirection(0, 1) : movementDirection(0, -1);
+        moveHero(movement.x * 0.18, movement.y * 0.18);
       });
       const release = () => heldKeys.delete(key);
       button.addEventListener("pointerup", release);
