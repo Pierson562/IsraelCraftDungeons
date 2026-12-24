@@ -192,6 +192,19 @@ section { scroll-margin-top: 86px; }
 .game-main { display: grid; grid-template-columns: minmax(0, 1fr) 248px; }
 .canvas-wrap { position: relative; min-width: 0; background: #11191c; }
 #game-canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; touch-action: none; }
+#minimap-canvas {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 10px;
+  width: 200px;
+  height: 148px;
+  border: 2px solid #d6c99f;
+  background: #0c1517;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 55%);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 .canvas-hint { position: absolute; bottom: 0; left: 0; width: 100%; padding: 8px 11px; color: #e8dfcb; background: rgb(10 13 14 / 76%); font-size: .58rem; }
 .canvas-hint span { padding-inline: 5px; color: #d2aa57; }
 .canvas-overlay { position: absolute; z-index: 2; inset: 0; display: grid; align-content: center; justify-items: center; padding: 25px; background: rgb(13 17 17 / 88%); text-align: center; }
@@ -324,6 +337,7 @@ footer { padding: 22px 0 38px; color: var(--muted); font-size: .57rem; }
   .game-topline { font-size: .55rem; }
   .room-meta { gap: 7px; }
   .legend { width: 100%; justify-content: space-between; }
+  #minimap-canvas { top: 6px; right: 6px; width: 142px; height: 108px; }
   .touch-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .dpad { display: grid; grid-template-columns: repeat(3, 37px); grid-template-rows: repeat(2, 34px); gap: 3px; }
   .dpad button, .touch-actions button { border: 1px solid #71808a; color: #f3ead4; background: #26333a; cursor: pointer; touch-action: none; }

@@ -21,6 +21,7 @@ Open `index.html` in a modern browser, or serve the repository root with any sta
 | Pause | P | Pause |
 
 Powers become available as you defeat dungeon guardians. Progress is saved in this browser.
+The dungeon is rendered in a third-person 3D voxel view, with a live 2D minimap pinned to the top-right corner of the gameplay screen.
 
 ## Campaign
 
@@ -28,4 +29,4 @@ The campaign spans the Mosswood Bastion, Sunken Archive, Ember Vault, and Crown 
 
 ## Development
 
-The game uses plain HTML, CSS, and Canvas 2D JavaScript. Run `node --check game.js` to check the game script.
+The game uses plain HTML and CSS, a native WebGL third-person renderer, and a live 2D Canvas minimap in the game-view corner. No framework, build step, or external assets are required. Run `node --check game.js` to check the game script.

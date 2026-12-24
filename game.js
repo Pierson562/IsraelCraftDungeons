@@ -8,7 +8,13 @@
   const EXIT = { x: 14, y: 10 };
   const START = { x: 2, y: 2 };
   const canvas = document.querySelector("#game-canvas");
-  const ctx = canvas.getContext("2d");
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
+  const minimapCanvas = document.querySelector("#minimap-canvas");
+  const minimapContext = minimapCanvas.getContext("2d");
+  if (!gl) {
+    document.querySelector("#message-log").textContent = "This browser does not support WebGL, so the 3D expedition cannot start.";
+    throw new Error("WebGL is required to render the 3D dungeon.");
+  }
   const heldKeys = new Set();
   const roomMaps = {
     mossEntry: [
@@ -185,7 +191,7 @@
   let roomIndex = progress.room;
   let currentRoom;
   let enemies = [];
-  let hero = { x: START.x, y: START.y, facing: "right", hp: progress.hp };
+  let hero = { x: START.x, y: START.y, facing: "up", hp: progress.hp };
   let paused = false;
   let finished = false;
   let switchActive = false;
@@ -256,7 +262,8 @@
     }
     hero.x = START.x;
     hero.y = START.y;
-    hero.facing = "right";
+    hero.facing = "up";
+    cameraState = null;
     nextMoveAt = 0;
     nextEnemyTurnAt = now() + 550;
     updateHud();
@@ -370,6 +377,7 @@
       hero.hp = Math.max(1, Math.ceil(progress.maxHp / 2));
       hero.x = START.x;
       hero.y = START.y;
+      hero.facing = "up";
       enemies = (room().enemies || []).map(createEnemy);
       if (room().boss) enemies.push({
         ...room().boss, hp: room().boss.hp, maxHp: room().boss.hp, color: palette().glow,
@@ -604,7 +612,7 @@
   function resetCampaign() {
     if (!window.confirm("Restart the campaign? This clears your locally saved expedition.")) return;
     progress = initialProgress();
-    hero = { x: START.x, y: START.y, facing: "right", hp: progress.hp };
+    hero = { x: START.x, y: START.y, facing: "up", hp: progress.hp };
     areaIndex = 0;
     roomIndex = 0;
     paused = false;
@@ -805,7 +813,7 @@
     ctx.fillRect(px + 18, py + 24 + bob, 6, 4);
   }
 
-  function draw(time) {
+  function drawLegacy(time) {
     ctx.fillStyle = "#10171a";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const offsetX = now() < shakeUntil ? Math.sin(time / 16) * 3 : 0;
@@ -824,6 +832,346 @@
     drawHero(time);
     ctx.restore();
   }
+
+  const vertexShaderSource = `
+    attribute vec3 aPosition;
+    attribute vec3 aColor;
+    uniform mat4 uMatrix;
+    varying vec3 vColor;
+    void main() {
+      gl_Position = uMatrix * vec4(aPosition, 1.0);
+      vColor = aColor;
+    }
+  `;
+  const fragmentShaderSource = `
+    precision mediump float;
+    varying vec3 vColor;
+    void main() {
+      gl_FragColor = vec4(vColor, 1.0);
+    }
+  `;
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const error = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(`Unable to compile the 3D renderer: ${error}`);
+    }
+    return shader;
+  }
+
+  const shaderProgram = gl.createProgram();
+  gl.attachShader(shaderProgram, compileShader(gl.VERTEX_SHADER, vertexShaderSource));
+  gl.attachShader(shaderProgram, compileShader(gl.FRAGMENT_SHADER, fragmentShaderSource));
+  gl.linkProgram(shaderProgram);
+  if (!gl.getProgramParameter(shaderProgram, gl.LINK_STATUS)) {
+    throw new Error(`Unable to link the 3D renderer: ${gl.getProgramInfoLog(shaderProgram)}`);
+  }
+  gl.useProgram(shaderProgram);
+  const vertexBuffer = gl.createBuffer();
+  const positionAttribute = gl.getAttribLocation(shaderProgram, "aPosition");
+  const colorAttribute = gl.getAttribLocation(shaderProgram, "aColor");
+  const matrixUniform = gl.getUniformLocation(shaderProgram, "uMatrix");
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.CULL_FACE);
+  gl.clearColor(0.035, 0.055, 0.065, 1);
+  let cameraState = null;
+
+  function colorValues(color, shade = 1) {
+    const value = Number.parseInt(color.slice(1), 16);
+    return [
+      Math.min(1, ((value >> 16) & 255) / 255 * shade),
+      Math.min(1, ((value >> 8) & 255) / 255 * shade),
+      Math.min(1, (value & 255) / 255 * shade),
+    ];
+  }
+
+  function addBox(vertices, x, y, z, width, height, depth, color) {
+    const x0 = x - width / 2;
+    const x1 = x + width / 2;
+    const y0 = y - height / 2;
+    const y1 = y + height / 2;
+    const z0 = z - depth / 2;
+    const z1 = z + depth / 2;
+    const faces = [
+      { shade: 1.12, points: [[x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]] },
+      { shade: 0.66, points: [[x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1]] },
+      { shade: 0.82, points: [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]] },
+      { shade: 0.9, points: [[x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1]] },
+      { shade: 0.76, points: [[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]] },
+      { shade: 0.97, points: [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]] },
+    ];
+    for (const face of faces) {
+      const rgb = colorValues(color, face.shade);
+      for (const index of [0, 1, 2, 0, 2, 3]) vertices.push(...face.points[index], ...rgb);
+    }
+  }
+
+  function worldPoint(gridX, gridY) {
+    return { x: gridX - 8.5, z: gridY - 5.5 };
+  }
+
+  function addGridCube(vertices, gridX, gridY, centerY, width, height, depth, color) {
+    const point = worldPoint(gridX, gridY);
+    addBox(vertices, point.x, centerY, point.z, width, height, depth, color);
+  }
+
+  function normalize(vector) {
+    const length = Math.hypot(...vector) || 1;
+    return vector.map((value) => value / length);
+  }
+
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+
+  function dot(a, b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  }
+
+  function viewMatrix(eye, target) {
+    const zAxis = normalize([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]]);
+    const xAxis = normalize(cross([0, 1, 0], zAxis));
+    const yAxis = cross(zAxis, xAxis);
+    return new Float32Array([
+      xAxis[0], yAxis[0], zAxis[0], 0,
+      xAxis[1], yAxis[1], zAxis[1], 0,
+      xAxis[2], yAxis[2], zAxis[2], 0,
+      -dot(xAxis, eye), -dot(yAxis, eye), -dot(zAxis, eye), 1,
+    ]);
+  }
+
+  function projectionMatrix(fov, aspect, near, far) {
+    const f = 1 / Math.tan(fov / 2);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) / (near - far), -1,
+      0, 0, (2 * far * near) / (near - far), 0,
+    ]);
+  }
+
+  function multiplyMatrices(a, b) {
+    const result = new Float32Array(16);
+    for (let column = 0; column < 4; column += 1) {
+      for (let row = 0; row < 4; row += 1) {
+        let value = 0;
+        for (let index = 0; index < 4; index += 1) value += a[index * 4 + row] * b[column * 4 + index];
+        result[column * 4 + row] = value;
+      }
+    }
+    return result;
+  }
+
+  function addRoomGeometry(vertices, time) {
+    const colors = palette();
+    for (let y = 0; y < 12; y += 1) {
+      for (let x = 0; x < 18; x += 1) {
+        const tile = tileAt(x, y);
+        const varied = (x * 7 + y * 11 + areaIndex) % 5 === 0;
+        const floorColor = tile === "~" ? colors.water : tile === "!" ? "#6b3328" : varied ? colors.floorAlt : colors.floor;
+        addGridCube(vertices, x, y, -0.06, 0.98, 0.12, 0.98, floorColor);
+        if (tile === "#") {
+          addGridCube(vertices, x, y, 0.72, 0.96, 1.45, 0.96, colors.wall);
+          if ((x + y) % 3 === 0) addGridCube(vertices, x, y, 1.4, 0.35, 0.08, 0.18, colors.wallTop);
+        } else if (tile === "~") {
+          const ripple = Math.sin(time / 310 + x * 2 + y) * 0.04;
+          addGridCube(vertices, x - 0.17, y, 0.045 + ripple, 0.4, 0.025, 0.035, "#b1d4d7");
+          addGridCube(vertices, x + 0.18, y + 0.2, 0.04 - ripple, 0.28, 0.025, 0.035, "#8fbfc8");
+        } else if (tile === "!") {
+          const pulse = 0.04 + Math.sin(time / 170 + x) * 0.025;
+          addGridCube(vertices, x, y, pulse, 0.76, 0.045, 0.76, colors.hazard);
+          addGridCube(vertices, x - 0.08, y + 0.1, 0.09, 0.28, 0.025, 0.22, "#f7c56e");
+        } else if (tile === "E") {
+          const open = currentGateOpen();
+          addGridCube(vertices, x - 0.36, y, 0.58, 0.16, 1.16, 0.2, colors.wallTop);
+          addGridCube(vertices, x + 0.36, y, 0.58, 0.16, 1.16, 0.2, colors.wallTop);
+          addGridCube(vertices, x, y, 1.2, 0.88, 0.15, 0.2, open ? "#e6ca82" : colors.wallTop);
+          if (open) {
+            addGridCube(vertices, x, y, 0.06 + Math.sin(time / 160) * 0.025, 0.35, 0.04, 0.12, "#ffe68d");
+          } else {
+            addGridCube(vertices, x - 0.13, y, 0.52, 0.045, 1, 0.09, "#bcae86");
+            addGridCube(vertices, x + 0.13, y, 0.52, 0.045, 1, 0.09, "#bcae86");
+          }
+        }
+      }
+    }
+  }
+
+  function addChestGeometry(vertices, time) {
+    const chest = room().chest;
+    if (!chest) return;
+    const opened = progress.openedChests.includes(roomId());
+    addGridCube(vertices, chest.x, chest.y, 0.18, 0.62, 0.36, 0.52, opened ? "#725b3e" : "#b47c3d");
+    addGridCube(vertices, chest.x, chest.y, opened ? 0.53 : 0.48, 0.66, 0.2, 0.56, opened ? "#826746" : "#d5a656");
+    if (!opened) addGridCube(vertices, chest.x, chest.y, 0.61 + Math.sin(time / 120) * 0.025, 0.08, 0.08, 0.08, "#f1d48b");
+  }
+
+  function addSwitchGeometry(vertices, time) {
+    const lever = room().switch;
+    if (!lever) return;
+    const metal = switchActive ? "#d6c174" : "#807965";
+    addGridCube(vertices, lever.x, lever.y, 0.11, 0.62, 0.22, 0.54, "#302d27");
+    addGridCube(vertices, lever.x, lever.y, 0.34, 0.11, 0.42, 0.12, metal);
+    addGridCube(vertices, lever.x + (switchActive ? 0.18 : -0.18), lever.y, switchActive ? 0.57 : 0.42, 0.38, 0.1, 0.11, metal);
+    if (switchActive) addGridCube(vertices, lever.x, lever.y, 0.03 + Math.sin(time / 180) * 0.02, 0.74, 0.025, 0.7, "#fff0a6");
+  }
+
+  function addCharacterGeometry(vertices, character, time, isHero = false) {
+    const point = worldPoint(character.x, character.y);
+    const scale = character.boss ? 1.42 : 1;
+    const bob = Math.sin(time / (character.boss ? 110 : 150) + character.x) * 0.035;
+    const bodyWidth = character.boss ? 0.84 : 0.48;
+    const body = isHero ? "#4c8db6" : character.color;
+    const clothes = isHero ? "#213a52" : character.accent;
+    if (!isHero && now() < character.stunnedUntil) addBox(vertices, point.x, 1.8 * scale + bob, point.z, 0.12, 0.12, 0.12, "#fff2bd");
+    if (isHero && now() < flashUntil && Math.floor(time / 75) % 2 === 0) return;
+    addBox(vertices, point.x, 0.48 * scale + bob, point.z, bodyWidth, 0.68 * scale, 0.42 * scale, clothes);
+    addBox(vertices, point.x, 0.54 * scale + bob, point.z - 0.04, bodyWidth * 0.78, 0.43 * scale, 0.46 * scale, body);
+    addBox(vertices, point.x, 1.03 * scale + bob, point.z, 0.42 * scale, 0.42 * scale, 0.42 * scale, isHero ? "#dbc39a" : character.color);
+    if (isHero) {
+      addBox(vertices, point.x, 1.27 * scale + bob, point.z, 0.53, 0.16, 0.5, "#324b36");
+      addBox(vertices, point.x, 1.39 * scale + bob, point.z, 0.32, 0.1, 0.4, "#263e30");
+      const facing = facingStep();
+      addBox(vertices, point.x + facing.x * 0.17, 1.04 + bob, point.z + facing.y * 0.17, facing.x ? 0.035 : 0.1, 0.06, facing.y ? 0.035 : 0.1, "#211f1a");
+      addBox(vertices, point.x - 0.15, 0.12 + bob, point.z, 0.17, 0.22, 0.22, "#b9d1da");
+      addBox(vertices, point.x + 0.15, 0.12 + bob, point.z, 0.17, 0.22, 0.22, "#b9d1da");
+      const sword = facingStep();
+      addBox(vertices, point.x + sword.x * 0.34, 0.62 + bob, point.z + sword.y * 0.34, 0.1, 0.42, 0.1, "#d5dfe0");
+      if (now() < wardUntil) {
+        for (const [dx, dz] of [[0, -0.52], [0, 0.52], [-0.52, 0], [0.52, 0]]) {
+          addBox(vertices, point.x + dx, 0.9 + Math.sin(time / 85) * 0.05, point.z + dz, 0.08, 1.5, 0.08, "#c5e7a7");
+        }
+      }
+    } else {
+      addBox(vertices, point.x - 0.1 * scale, 1.04 * scale + bob, point.z + 0.18 * scale, 0.055 * scale, 0.065 * scale, 0.055 * scale, "#171b1c");
+      addBox(vertices, point.x + 0.1 * scale, 1.04 * scale + bob, point.z + 0.18 * scale, 0.055 * scale, 0.065 * scale, 0.055 * scale, "#171b1c");
+      if (character.hp < character.maxHp) {
+        addBox(vertices, point.x, 1.65 * scale, point.z, 0.62 * scale, 0.055, 0.1, "#6a2926");
+        addBox(vertices, point.x - 0.31 * scale * (1 - character.hp / character.maxHp) / 2, 1.68 * scale, point.z, 0.62 * scale * character.hp / character.maxHp, 0.04, 0.11, "#d5584a");
+      }
+    }
+  }
+
+  function cameraMatrix() {
+    const player = worldPoint(hero.x, hero.y);
+    const direction = facingStep();
+    const desiredEye = [
+      player.x - direction.x * 7,
+      6.8,
+      player.z - direction.y * 7,
+    ];
+    const desiredTarget = [player.x + direction.x * 1.1, 0.62, player.z + direction.y * 1.1];
+    if (!cameraState) cameraState = { eye: desiredEye, target: desiredTarget };
+    else {
+      for (let i = 0; i < 3; i += 1) {
+        cameraState.eye[i] += (desiredEye[i] - cameraState.eye[i]) * 0.16;
+        cameraState.target[i] += (desiredTarget[i] - cameraState.target[i]) * 0.18;
+      }
+    }
+    const view = viewMatrix(cameraState.eye, cameraState.target);
+    const projection = projectionMatrix(Math.PI / 2.3, canvas.width / canvas.height, 0.1, 60);
+    return multiplyMatrices(projection, view);
+  }
+
+  function drawMinimap() {
+    const map = minimapContext;
+    const width = minimapCanvas.width;
+    const cell = 8;
+    const left = Math.floor((width - 18 * cell) / 2);
+    const top = 33;
+    map.clearRect(0, 0, width, minimapCanvas.height);
+    map.fillStyle = "#0c1517";
+    map.fillRect(0, 0, width, minimapCanvas.height);
+    map.fillStyle = "#e8dfcb";
+    map.font = "bold 9px Courier New, monospace";
+    map.textAlign = "left";
+    map.fillText("LOCAL MAP", 9, 15);
+    map.fillStyle = "#9daeb1";
+    map.textAlign = "right";
+    map.fillText(`${areaIndex + 1}.${roomIndex + 1}`, width - 9, 15);
+    for (let y = 0; y < 12; y += 1) {
+      for (let x = 0; x < 18; x += 1) {
+        const tile = tileAt(x, y);
+        map.fillStyle = tile === "#" ? palette().wallTop : tile === "~" ? palette().water : tile === "!" ? palette().hazard : palette().floor;
+        map.fillRect(left + x * cell, top + y * cell, cell - 1, cell - 1);
+        if (tile === "E") {
+          map.fillStyle = currentGateOpen() ? "#ffe08a" : "#989078";
+          map.fillRect(left + x * cell + 2, top + y * cell + 1, 4, 6);
+        }
+      }
+    }
+    if (room().chest && !progress.openedChests.includes(roomId())) {
+      map.fillStyle = "#f1d48b";
+      map.fillRect(left + room().chest.x * cell + 2, top + room().chest.y * cell + 2, 4, 4);
+    }
+    if (room().switch) {
+      map.fillStyle = switchActive ? "#fff0a6" : "#9bc5bd";
+      map.fillRect(left + room().switch.x * cell + 2, top + room().switch.y * cell + 2, 4, 4);
+    }
+    for (const enemy of enemies) {
+      map.fillStyle = enemy.boss ? "#ff8c56" : "#e47b68";
+      map.fillRect(left + enemy.x * cell + 1, top + enemy.y * cell + 1, 6, 6);
+    }
+    const playerX = left + hero.x * cell + cell / 2;
+    const playerY = top + hero.y * cell + cell / 2;
+    const facing = facingStep();
+    map.fillStyle = "#f4efdf";
+    map.beginPath();
+    map.moveTo(playerX + facing.x * 4, playerY + facing.y * 4);
+    map.lineTo(playerX - facing.x * 2 - facing.y * 2, playerY - facing.y * 2 + facing.x * 2);
+    map.lineTo(playerX - facing.x * 2 + facing.y * 2, playerY - facing.y * 2 - facing.x * 2);
+    map.closePath();
+    map.fill();
+    map.fillStyle = "#9daeb1";
+    map.font = "7px Courier New, monospace";
+    map.textAlign = "center";
+    map.fillText("YOU", playerX, top + 12 * cell + 10);
+  }
+
+  function draw(time) {
+    resizeGameCanvas();
+    const vertices = [];
+    addRoomGeometry(vertices, time);
+    addChestGeometry(vertices, time);
+    addSwitchGeometry(vertices, time);
+    for (const enemy of enemies) addCharacterGeometry(vertices, enemy, time);
+    addCharacterGeometry(vertices, hero, time, true);
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(...colorValues(palette().deep, 0.85), 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(shaderProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(positionAttribute);
+    gl.vertexAttribPointer(positionAttribute, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(colorAttribute);
+    gl.vertexAttribPointer(colorAttribute, 3, gl.FLOAT, false, 24, 12);
+    gl.uniformMatrix4fv(matrixUniform, false, cameraMatrix());
+    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 6);
+    drawMinimap();
+  }
+
+  function resizeGameCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(rect.width * scale);
+    const height = Math.round(rect.height * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      gl.viewport(0, 0, width, height);
+    }
+  }
+
+  new ResizeObserver(resizeGameCanvas).observe(canvas);
+  resizeGameCanvas();
 
   function enemyTurn() {
     const time = now();
@@ -911,8 +1259,8 @@
         button.setPointerCapture(event.pointerId);
         heldKeys.add(key);
         const step = {
-          ArrowUp: { x: 0, y: -1 },
-          ArrowDown: { x: 0, y: 1 },
+            ArrowUp: { x: 0, y: -1 },
+            ArrowDown: { x: 0, y: 1 },
           ArrowLeft: { x: -1, y: 0 },
           ArrowRight: { x: 1, y: 0 },
         }[key];
